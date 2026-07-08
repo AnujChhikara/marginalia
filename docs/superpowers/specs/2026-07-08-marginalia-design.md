@@ -46,7 +46,7 @@ Nothing is cut. Phasing is *sequencing*, so each phase is usable and testable on
 
 ## 6. Architecture & stack
 
-- **Frontend/app:** Next.js (App Router) on **Vercel** — SSR shelf/library, client-side reader.
+- **Full-stack Next.js (App Router) on Vercel — one app, both frontend AND backend.** SSR shelf/library + client-side reader on the front; **Route Handlers (`app/api/*`) and Server Actions** for all backend logic (auth callbacks, presigned-URL minting, book/mark/category CRUD, streak updates). No separate backend service.
 - **Auth:** Auth.js (NextAuth v5) with **Google** provider; sessions in Postgres.
 - **Database:** **Neon** serverless Postgres + **Drizzle ORM** (chosen for the author's familiarity from prior projects and clean Vercel/serverless fit).
 - **File storage:** **Cloudflare R2** (S3-compatible). PDFs are private, uploaded **directly from the browser via presigned URLs** (bypasses serverless request-size limits), served via short-lived signed URLs.
