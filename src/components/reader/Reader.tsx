@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Preferences } from '@/lib/constants'
-import { savePreferences } from '@/server/actions'
+import { clampPercent } from '@/lib/progress'
+import { savePreferences, saveProgress } from '@/server/actions'
 import { loadPdf, renderPage } from './pdf'
-import { ThemeControls } from './ThemeControls'
+import { ReaderChrome } from './ReaderChrome'
 
 export type ReaderProps = {
   fileUrl: string
@@ -18,6 +19,8 @@ export type ReaderProps = {
 
 export function Reader({
   fileUrl,
+  bookId,
+  title,
   pageCount,
   initialPage,
   preferences,
@@ -30,6 +33,8 @@ export function Reader({
   const [page, setPage] = useState(Math.max(1, initialPage))
   const [ready, setReady] = useState(false)
   const [prefs, setPrefs] = useState<Preferences>(preferences)
+
+  const progressPct = clampPercent(page, total)
 
   // Load the document once.
   useEffect(() => {
@@ -47,7 +52,7 @@ export function Reader({
     }
   }, [fileUrl])
 
-  // Render the current page whenever page, readiness, or zoom changes.
+  // Render the current page whenever page, readiness, zoom, or margin changes.
   useEffect(() => {
     const doc = docRef.current
     const canvas = canvasRef.current
@@ -74,24 +79,60 @@ export function Reader({
     return () => window.removeEventListener('keydown', handler)
   }, [go])
 
-  // Debounced persistence of preference changes.
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Debounced progress persistence, with a flush on hide/unmount.
+  const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latest = useRef({ page, progressPct })
+  latest.current = { page, progressPct }
+
+  const flushProgress = useCallback(() => {
+    if (!ready) return
+    void saveProgress({
+      id: bookId,
+      lastPage: latest.current.page,
+      progressPct: latest.current.progressPct,
+    }).catch(() => {})
+  }, [bookId, ready])
+
+  useEffect(() => {
+    if (!ready) return
+    if (progressTimer.current) clearTimeout(progressTimer.current)
+    progressTimer.current = setTimeout(flushProgress, 800)
+  }, [page, ready, flushProgress])
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushProgress()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      flushProgress()
+    }
+  }, [flushProgress])
+
+  // Debounced preference persistence.
+  const prefsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const updatePrefs = useCallback((next: Preferences) => {
     setPrefs(next)
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
+    if (prefsTimer.current) clearTimeout(prefsTimer.current)
+    prefsTimer.current = setTimeout(() => {
       void savePreferences(next).catch(() => {})
     }, 600)
   }, [])
 
   return (
     <div
-      className="relative flex h-dvh w-full flex-col"
+      className="relative flex h-dvh w-full flex-col overflow-hidden"
       style={{ background: BG[prefs.theme] }}
     >
-      <div className="absolute right-4 top-3 z-30">
-        <ThemeControls prefs={prefs} onChange={updatePrefs} />
-      </div>
+      <ReaderChrome
+        title={title}
+        page={page}
+        total={total}
+        progressPct={progressPct}
+        prefs={prefs}
+        onPrefsChange={updatePrefs}
+      />
 
       <div ref={stageRef} className="flex flex-1 items-center justify-center overflow-auto">
         <button

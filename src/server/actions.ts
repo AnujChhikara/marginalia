@@ -1,9 +1,14 @@
 'use server'
 
+import { and, eq } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { books, userPreferences } from '@/lib/db/schema'
-import { createBookInput, preferencesInput } from '@/lib/validation'
+import {
+  createBookInput,
+  preferencesInput,
+  progressInput,
+} from '@/lib/validation'
 
 async function requireUserId() {
   const session = await auth()
@@ -19,6 +24,15 @@ export async function createBook(raw: unknown) {
     .values({ ...input, userId })
     .returning({ id: books.id })
   return row
+}
+
+export async function saveProgress(raw: unknown) {
+  const userId = await requireUserId()
+  const { id, lastPage, progressPct } = progressInput.parse(raw)
+  await db
+    .update(books)
+    .set({ lastPage, progressPct, lastOpenedAt: new Date() })
+    .where(and(eq(books.id, id), eq(books.userId, userId)))
 }
 
 export async function savePreferences(raw: unknown) {
