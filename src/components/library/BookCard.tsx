@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { BookMenu } from './BookMenu'
 
 export type BookCardData = {
   id: string
@@ -9,11 +10,13 @@ export type BookCardData = {
 
 export function BookCard({ book }: { book: BookCardData }) {
   return (
-    <Link
-      href={`/read/${book.id}`}
-      className="group flex flex-col gap-2 focus:outline-none"
-    >
-      <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-zinc-200 shadow-sm ring-1 ring-black/5 transition-transform duration-200 group-hover:-translate-y-1 group-hover:shadow-md dark:bg-zinc-800">
+    <div className="group relative flex flex-col gap-2">
+      <BookMenu id={book.id} title={book.title} />
+      <Link
+        href={`/read/${book.id}`}
+        className="flex flex-col gap-2 focus:outline-none"
+      >
+        <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-zinc-200 shadow-sm ring-1 ring-black/5 transition-transform duration-200 group-hover:-translate-y-1 group-hover:shadow-md dark:bg-zinc-800">
         {book.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -37,9 +40,10 @@ export function BookCard({ book }: { book: BookCardData }) {
           </div>
         )}
       </div>
-      <span className="line-clamp-2 text-sm text-zinc-700 dark:text-zinc-300">
-        {book.title}
-      </span>
-    </Link>
+        <span className="line-clamp-2 text-sm text-zinc-700 dark:text-zinc-300">
+          {book.title}
+        </span>
+      </Link>
+    </div>
   )
 }
