@@ -24,3 +24,17 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Reader themes — applied to the canvas wrapper; --b carries brightness. */
+.theme-native {
+  filter: brightness(var(--b, 1));
+}
+.theme-sepia {
+  filter: sepia(0.35) brightness(var(--b, 1));
+}
+.theme-dark {
+  filter: invert(1) hue-rotate(180deg) brightness(var(--b, 1));
+}
+.theme-grayscale {
+  filter: grayscale(1) brightness(var(--b, 1));
+}

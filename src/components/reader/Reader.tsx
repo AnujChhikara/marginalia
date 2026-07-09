@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import type { Preferences } from '@/lib/constants'
+import { savePreferences } from '@/server/actions'
 import { loadPdf, renderPage } from './pdf'
+import { ThemeControls } from './ThemeControls'
 
 export type ReaderProps = {
   fileUrl: string
@@ -10,9 +13,15 @@ export type ReaderProps = {
   title: string
   pageCount: number
   initialPage: number
+  preferences: Preferences
 }
 
-export function Reader({ fileUrl, pageCount, initialPage }: ReaderProps) {
+export function Reader({
+  fileUrl,
+  pageCount,
+  initialPage,
+  preferences,
+}: ReaderProps) {
   const docRef = useRef<PDFDocumentProxy | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -20,6 +29,7 @@ export function Reader({ fileUrl, pageCount, initialPage }: ReaderProps) {
   const [total, setTotal] = useState(pageCount || 1)
   const [page, setPage] = useState(Math.max(1, initialPage))
   const [ready, setReady] = useState(false)
+  const [prefs, setPrefs] = useState<Preferences>(preferences)
 
   // Load the document once.
   useEffect(() => {
@@ -37,20 +47,20 @@ export function Reader({ fileUrl, pageCount, initialPage }: ReaderProps) {
     }
   }, [fileUrl])
 
-  // Render the current page whenever it (or readiness) changes.
+  // Render the current page whenever page, readiness, or zoom changes.
   useEffect(() => {
     const doc = docRef.current
     const canvas = canvasRef.current
     if (!ready || !doc || !canvas) return
     const stageWidth = stageRef.current?.clientWidth ?? 800
-    const width = Math.min(stageWidth - 32, 900)
+    const marginPx = (stageWidth * prefs.marginPct) / 100
+    const base = Math.min(stageWidth - marginPx * 2, 900)
+    const width = (base * prefs.zoom) / 100
     void renderPage(doc, page, canvas, Math.max(200, width))
-  }, [page, ready])
+  }, [page, ready, prefs.zoom, prefs.marginPct])
 
   const go = useCallback(
-    (delta: number) => {
-      setPage((p) => Math.min(Math.max(1, p + delta), total))
-    },
+    (delta: number) => setPage((p) => Math.min(Math.max(1, p + delta), total)),
     [total],
   )
 
@@ -64,10 +74,26 @@ export function Reader({ fileUrl, pageCount, initialPage }: ReaderProps) {
     return () => window.removeEventListener('keydown', handler)
   }, [go])
 
+  // Debounced persistence of preference changes.
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const updatePrefs = useCallback((next: Preferences) => {
+    setPrefs(next)
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      void savePreferences(next).catch(() => {})
+    }, 600)
+  }, [])
+
   return (
-    <div className="relative flex h-dvh w-full flex-col bg-zinc-100 dark:bg-zinc-900">
+    <div
+      className="relative flex h-dvh w-full flex-col"
+      style={{ background: BG[prefs.theme] }}
+    >
+      <div className="absolute right-4 top-3 z-30">
+        <ThemeControls prefs={prefs} onChange={updatePrefs} />
+      </div>
+
       <div ref={stageRef} className="flex flex-1 items-center justify-center overflow-auto">
-        {/* Click zones for page turns. */}
         <button
           type="button"
           aria-label="Previous page"
@@ -80,11 +106,21 @@ export function Reader({ fileUrl, pageCount, initialPage }: ReaderProps) {
           onClick={() => go(1)}
           className="absolute inset-y-0 right-0 z-10 w-1/4 cursor-e-resize focus:outline-none"
         />
-        <canvas ref={canvasRef} className="max-h-full shadow-lg" />
-        {!ready && (
-          <p className="absolute text-sm text-zinc-400">Opening…</p>
-        )}
+        <div
+          className={`theme-${prefs.theme}`}
+          style={{ ['--b' as string]: String(prefs.brightness / 100) }}
+        >
+          <canvas ref={canvasRef} className="max-h-full shadow-lg" />
+        </div>
+        {!ready && <p className="absolute text-sm text-zinc-400">Opening…</p>}
       </div>
     </div>
   )
+}
+
+const BG: Record<Preferences['theme'], string> = {
+  native: '#e4e4e7',
+  sepia: '#efe6d3',
+  dark: '#18181b',
+  grayscale: '#e5e5e5',
 }
